@@ -1,0 +1,72 @@
+# 在 GitHub Actions 上验证本次 examples 改动能否使用指定版本的 Zeka 框架。
+# PR、推送到 main 或在 Actions 页面手动运行时，工作流按 FRAMEWORK_REF 检出框架，
+# 然后用当前待测的 examples 调用 ci/batch0.py，依次构建制品、比对依赖、运行冒烟测试和红绿验证。
+# 排查失败时，在该次运行的 Artifacts 中打开 downstream-consumer-evidence，查看构建日志、依赖树和测试报告。
+name: Zeka downstream consumer
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    env:
+      # 此提交的 gitlink 固定六个生产方版本。消费工程取当前待测提交。
+      FRAMEWORK_REF: 8fa61f6e441547b488444bc89cdec96dcdc6a0c4
+    steps:
+      - name: Check out consumer
+        uses: actions/checkout@v4
+        with:
+          path: examples
+          persist-credentials: false
+
+      - name: Check out framework baseline
+        uses: actions/checkout@v4
+        with:
+          repository: zeka-stack/zeka-stack
+          ref: ${{ env.FRAMEWORK_REF }}
+          path: framework
+          persist-credentials: false
+
+      - name: Load producer submodules and JDK version
+        id: baseline
+        working-directory: framework
+        run: |
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init -- \
+            arco-meta/arco-supreme arco-meta/arco-builder arco-meta/arco-processor \
+            arco-meta/arco-maven-plugin blen-kernel cubo-starter
+          awk '$1 == "java" { sub(/^temurin-/, "", $2); print "jdk=" $2 }' .tool-versions >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.baseline.outputs.jdk }}
+
+      - name: Stage, resolve twice, smoke test and verify the failing assertion
+        run: |
+          for operation in stage verify smoke red-green; do
+            python3 examples/ci/batch0.py "$operation" --root framework --out "$RUNNER_TEMP/batch0"
+          done
+
+      - name: Upload provenance, dependency trees and test results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: downstream-consumer-evidence
+          path: |
+            ${{ runner.temp }}/batch0/manifest.json
+            ${{ runner.temp }}/batch0/producer/run-*/*.log
+            ${{ runner.temp }}/batch0/resolve-*/coordinates.txt
+            ${{ runner.temp }}/batch0/resolve-*/run-*/tree.json
+            ${{ runner.temp }}/batch0/resolve-*/run-*/resolve.log
+            ${{ runner.temp }}/batch0/smoke/run-*/green.*
+            ${{ runner.temp }}/batch0/smoke/run-*/ssm-consumer/target/surefire-reports/TEST-*.xml
+            ${{ runner.temp }}/batch0/red-green/run-*/red.*
+            ${{ runner.temp }}/batch0/red-green/run-*/green.*
+            ${{ runner.temp }}/batch0/red-green/run-*/ssm-consumer/target/surefire-reports/TEST-*.xml

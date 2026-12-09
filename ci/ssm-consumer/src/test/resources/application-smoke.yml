@@ -1,0 +1,10 @@
+# SsmConsumerSmokeTest 通过 @ActiveProfiles("smoke") 加载这份 Spring Boot 测试配置。
+# 数据源使用 H2 内存库的 MySQL 兼容模式。测试请求 GET /probe，经 MyBatis 执行
+# SELECT 42，预期响应为 db-42，用来确认 SSM starter 配好的 Web 和数据库访问能一起工作。
+spring:
+  application:
+    name: ssm-consumer
+  datasource:
+    url: jdbc:h2:mem:ssmconsumer;MODE=MySQL
+    username: sa
+    password: ""
