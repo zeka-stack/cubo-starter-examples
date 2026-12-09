@@ -1,5 +1,5 @@
 # 在 GitHub Actions 上验证本次 examples 改动能否使用指定版本的 Zeka 框架。
-# PR、推送到 main 或在 Actions 页面手动运行时，工作流按 FRAMEWORK_REF 检出框架，
+# PR、推送到 main 或指定验收分支、在 Actions 页面手动运行时，工作流按 FRAMEWORK_REF 检出框架，
 # 然后用当前待测的 examples 调用 ci/batch0.py，依次构建制品、比对依赖、运行冒烟测试和红绿验证。
 # 排查失败时，在该次运行的 Artifacts 中打开 downstream-consumer-evidence，查看构建日志、依赖树和测试报告。
 name: Zeka downstream consumer
@@ -7,7 +7,7 @@ name: Zeka downstream consumer
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, codex/f04-2027.2.28]
   workflow_dispatch:
 
 permissions:
@@ -17,8 +17,8 @@ jobs:
   consumer:
     runs-on: ubuntu-latest
     env:
-      # 此提交的 gitlink 固定六个生产方版本。消费工程取当前待测提交。
-      FRAMEWORK_REF: 8fa61f6e441547b488444bc89cdec96dcdc6a0c4
+      # 公开基线只更新六个生产仓库指针，与本地 8fa61f6 的构建输入一致。
+      FRAMEWORK_REF: b67d47d16831fe8fae8c7dcf4f14b83c3c289f9b
     steps:
       - name: Check out consumer
         uses: actions/checkout@v4
